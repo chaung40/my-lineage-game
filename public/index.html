@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<title>45度角等距 2D - 古典血魔球與社交版</title>
+<style>
+  /* 整體版面與畫布外框 */
+  body { margin: 0; background: #0a0a0d; color: #eee; font-family: "Microsoft JhengHei", sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; user-select: none; }
+  #game-container { position: relative; border: 3px solid #6b533b; box-shadow: 0 0 35px rgba(0,0,0,0.95); width: 880px; height: 610px; background: #111511; }
+  canvas { display: block; cursor: crosshair; }
+
+  /* 創角登入彈窗 */
+  #login-modal { position: absolute; inset: 0; background: rgba(10, 10, 12, 0.92); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 20; }
+  .login-box { background: #1e1e24; border: 2px solid #8c6d46; padding: 25px 35px; border-radius: 8px; text-align: center; width: 340px; }
+  .login-box h2 { color: #ffd700; margin-top: 0; }
+  .login-box input { width: 90%; padding: 8px; margin-bottom: 15px; background: #111; border: 1px solid #666; color: #fff; font-size: 15px; text-align: center; border-radius: 4px; }
+  .job-cards { display: flex; gap: 8px; margin-bottom: 18px; }
+  .job-card { flex: 1; background: #2a2a32; border: 2px solid #444; padding: 10px 5px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  .job-card.selected { border-color: #ffd700; background: #3a3322; }
+  .job-card b { display: block; font-size: 15px; margin-bottom: 4px; color: #ffd700; }
+  .start-btn { width: 100%; padding: 10px; background: #8b0000; border: 1px solid #ff5555; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; border-radius: 4px; }
+  .start-btn:hover { background: #b30000; }
+
+  /* 左下角全服聊天室 */
+  #chat-box { position: absolute; bottom: 102px; left: 10px; width: 350px; background: rgba(0, 0, 0, 0.65); border: 1px solid rgba(140, 109, 70, 0.6); border-radius: 4px; padding: 6px; z-index: 5; }
+  #log { height: 105px; overflow-y: auto; font-size: 12px; line-height: 1.45; margin-bottom: 5px; display: flex; flex-direction: column-reverse; }
+  #chat-input-row { display: flex; gap: 4px; }
+  #chatInput { flex: 1; background: rgba(15, 15, 20, 0.9); border: 1px solid #6b533b; color: #fff; padding: 4px 8px; font-size: 12px; border-radius: 3px; outline: none; }
+  #chatInput:focus { border-color: #ffd700; }
+
+  /* 右上角座標與小地圖雷達 */
+  #hud-top-right { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; pointer-events: none; }
+  #online-count { background: rgba(0,0,0,0.75); padding: 4px 10px; border-radius: 4px; font-size: 12px; color: #44ff44; border: 1px solid #555; }
+  #minimap { border: 2px solid #8c6d46; background: rgba(15, 22, 15, 0.85); border-radius: 4px; box-shadow: 0 0 10px #000; }
+
+  /* 底部古典石雕面板與左右圓形血魔球 */
+  #ui-panel { position: absolute; bottom: 0; left: 0; right: 0; height: 95px; background: linear-gradient(180deg, #26211c, #12100e); border-top: 3px solid #8c6d46; padding: 0 14px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; }
+  .orb-container { position: relative; width: 78px; height: 78px; border-radius: 50%; background: #181412; border: 3px solid #9e7b4f; box-shadow: inset 0 0 12px #000, 0 0 10px rgba(0,0,0,0.9); overflow: hidden; flex-shrink: 0; }
+  .orb-liquid { position: absolute; bottom: 0; left: 0; right: 0; height: 100%; transition: height 0.15s ease-out; }
+  .hp-liquid { background: radial-gradient(circle at 35% 30%, #ff4444, #990000 70%, #440000); }
+  .mp-liquid { background: radial-gradient(circle at 35% 30%, #4499ff, #0033aa 70%, #001144); }
+  .orb-glass { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 4px 4px 10px rgba(255,255,255,0.28), inset -4px -4px 10px rgba(0,0,0,0.8); pointer-events: none; }
+  .orb-text { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 11px; font-weight: bold; text-shadow: 1px 1px 2px #000, -1px -1px 2px #000; color: #fff; line-height: 1.2; }
+
+  /* 中央狀態列、經驗條與快捷鍵 */
+  .center-hud { flex: 1; padding: 0 14px; display: flex; flex-direction: column; gap: 5px; }
+  .top-info-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #ccc; background: rgba(0,0,0,0.45); padding: 3px 8px; border-radius: 4px; border: 1px solid #3d3328; }
+  .top-info-row span { color: #ffd700; font-weight: bold; }
+  .exp-bar-bg { height: 6px; background: #111; border: 1px solid #444; border-radius: 3px; overflow: hidden; }
+  .exp-fill { height: 100%; background: linear-gradient(90deg, #b8860b, #ffd700); width: 0%; transition: width 0.2s; }
+  .hotkeys-and-windows { display: flex; justify-content: space-between; align-items: center; }
+  .hotkeys { display: flex; gap: 4px; }
+  .hk-btn { background: #2c2620; border: 1px solid #8c6d46; color: #eee; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 11px; text-align: center; min-width: 54px; }
+  .hk-btn:hover { background: #463c32; border-color: #ffd700; }
+  .hk-btn b { display: block; color: #ffd700; font-size: 11px; }
+
+  /* 彈出式古典視窗（背包與屬性點數） */
+  .win-toggles { display: flex; gap: 5px; }
+  .win-btn { background: #3b2a1a; border: 1px solid #c59b63; color: #ffd700; padding: 6px 9px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold; position: relative; }
+  .win-btn:hover { background: #523b25; }
+  .badge { position: absolute; top: -6px; right: -6px; background: #ff2222; color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 10px; display: none; }
+  .modal-window { position: absolute; top: 90px; width: 270px; background: linear-gradient(180deg, #29231d, #171411); border: 2px solid #9e7b4f; border-radius: 6px; box-shadow: 0 8px 25px rgba(0,0,0,0.9); z-index: 15; display: none; padding: 10px; font-size: 12px; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #6b533b; padding-bottom: 6px; margin-bottom: 8px; color: #ffd700; font-weight: bold; font-size: 14px; }
+  .close-btn { background: #661111; border: 1px solid #aa3333; color: #fff; cursor: pointer; border-radius: 3px; padding: 1px 6px; }
+  .bag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  .bag-slot { background: #141210; border: 1px solid #5c4936; border-radius: 4px; padding: 6px 4px; text-align: center; cursor: pointer; }
+  .bag-slot:hover { border-color: #ffd700; background: #24201b; }
+  .bag-slot b { display: block; color: #88ccff; margin-bottom: 2px; }
+  .shop-section { border-top: 1px solid #44382c; padding-top: 8px; }
+  .shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-top: 5px; }
+  .shop-btn { background: #1e2d3d; border: 1px solid #4477aa; color: #cceeff; font-size: 11px; padding: 4px; border-radius: 3px; cursor: pointer; }
+  .shop-btn:hover { background: #2c445c; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 4px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .plus-btn { background: #8b0000; border: 1px solid #ff5555; color: #fff; font-weight: bold; cursor: pointer; border-radius: 3px; padding: 1px 7px; display: none; }
+  .plus-btn:hover { background: #cc0000; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <!-- 創角登入介面 -->
+  <div id="login-modal">
+    <div class="login-box">
+      <h2>建立冒險角色</h2>
+      <input type="text" id="playerName" placeholder="請輸入角色名稱 (最多10字)" maxlength="10">
+      <div class="job-cards">
+        <div class="job-card selected" onclick="selectJob('knight', this)">
+          <b>騎士</b>近戰高血量<br>F2:衝擊之暈
+        </div>
+        <div class="job-card" onclick="selectJob('mage', this)">
+          <b>法師</b>遠程強魔法<br>F2:火球 F3:治癒
+        </div>
+        <div class="job-card" onclick="selectJob('elf', this)">
+          <b>妖精</b>超遠程弓箭<br>F2:三重矢連射
+        </div>
+      </div>
+      <button class="start-btn" onclick="enterWorld()">進入冒險大陸</button>
+    </div>
+  </div>
+
+  <!-- 遊戲主畫布 -->
+  <canvas id="gameCanvas" width="880" height="515"></canvas>
+
+  <!-- 左下角全服聊天室 -->
+  <div id="chat-box">
+    <div id="log"></div>
+    <div id="chat-input-row">
+      <input type="text" id="chatInput" placeholder="按 Enter 鍵輸入全服對話..." maxlength="40">
+    </div>
+  </div>
+
+  <!-- 右上角雷達小地圖 -->
+  <div id="hud-top-right">
+    <div id="online-count">線上: 0 | 座標: (0, 0)</div>
+    <canvas id="minimap" width="140" height="140"></canvas>
+  </div>
+
+  <!-- 道具背包與商店視窗 (Tab) -->
+  <div id="bagWindow" class="modal-window" style="right: 15px;">
+    <div class="modal-header">
+      <span>道具背包與隨身商店 [Tab]</span>
+      <button class="close-btn" onclick="toggleWin('bagWindow')">X</button>
+    </div>
+    <div class="bag-grid">
+      <div class="bag-slot" onclick="socket.emit('useItem','potion')"><b>治癒藥水</b>數量: <span id="bag-potion">0</span></div>
+      <div class="bag-slot" onclick="socket.emit('useItem','haste')"><b>加速綠水</b>數量: <span id="bag-haste">0</span></div>
+      <div class="bag-slot" onclick="socket.emit('useItem','scroll')"><b>衝武卷軸</b>數量: <span id="bag-scroll">0</span></div>
+      <div class="bag-slot" onclick="socket.emit('useItem','teleport')"><b>瞬移卷軸</b>數量: <span id="bag-teleport">0</span></div>
+      <div class="bag-slot" onclick="socket.emit('useItem','home')"><b>回家卷軸</b>數量: <span id="bag-home">0</span></div>
+    </div>
+    <div class="shop-section">
+      <div style="color:#ffd700;">隨身補給商店（點擊購買）：</div>
+      <div class="shop-grid">
+        <button class="shop-btn" onclick="socket.emit('buyItem','potion')">紅水 (15金)</button>
+        <button class="shop-btn" onclick="socket.emit('buyItem','haste')">綠水 (40金)</button>
+        <button class="shop-btn" onclick="socket.emit('buyItem','teleport')">瞬卷 (25金)</button>
+        <button class="shop-btn" onclick="socket.emit('buyItem','home')">回卷 (30金)</button>
+        <button class="shop-btn" onclick="socket.emit('buyItem','scroll')">對武器卷軸 (80金)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 角色能力值配點視窗 (Ctrl+A) -->
+  <div id="statWindow" class="modal-window" style="left: 15px; top: 90px;">
+    <div class="modal-header">
+      <span>角色能力值 [Ctrl+A]</span>
+      <button class="close-btn" onclick="toggleWin('statWindow')">X</button>
+    </div>
+    <div style="color:#00ffcc; margin-bottom:6px;">剩餘可分配點數: <b id="statPoints" style="font-size:15px;">0</b></div>
+    <div class="stat-row"><span>力量 STR (物理攻擊): <b id="st-str">10</b></span><button class="plus-btn" onclick="socket.emit('addStat','str')">+</button></div>
+    <div class="stat-row"><span>敏捷 DEX (遠程攻擊): <b id="st-dex">10</b></span><button class="plus-btn" onclick="socket.emit('addStat','dex')">+</button></div>
+    <div class="stat-row"><span>智力 INT (魔法與回魔): <b id="st-int">10</b></span><button class="plus-btn" onclick="socket.emit('addStat','int')">+</button></div>
+    <div class="stat-row"><span>體質 CON (最大生命值): <b id="st-con">10</b></span><button class="plus-btn" onclick="socket.emit('addStat','con')">+</button></div>
+  </div>
+
+  <!-- 底部古典石雕控制列與左右血魔球 -->
+  <div id="ui-panel">
+    <!-- 左下角紅色 HP 血球 -->
+    <div class="orb-container" title="生命值 HP">
+      <div class="orb-liquid hp-liquid" id="hpOrb"></div>
+      <div class="orb-glass"></div>
+      <div class="orb-text"><span>HP</span><span id="hpText">100/100</span></div>
+    </div>
+
+    <div class="center-hud">
+      <div class="top-info-row">
+        <div><span id="charInfo">-</span> | 武器: <span id="weaponInfo">+0 武器</span> (攻:<span id="atkInfo">12</span>)</div>
+        <div>金幣: <span id="gold">200</span> <span id="hasteTag" style="color:#00ffcc;display:none;">[加速]</span> | <span id="zoneInfo" style="color:#88ff88;">安全村莊</span></div>
+      </div>
+
+      <div class="exp-bar-bg" title="經驗值進度">
+        <div class="exp-fill" id="expBar"></div>
+      </div>
+
+      <div class="hotkeys-and-windows">
+        <div class="hotkeys">
+          <button class="hk-btn" onclick="socket.emit('useItem','potion')"><b>[F1] 紅水</b><span id="cnt-potion">0</span></button>
+          <button class="hk-btn" onclick="socket.emit('castSkill','F2')"><b id="f2-name">[F2] 技能</b>MP</button>
+          <button class="hk-btn" id="f3-btn" onclick="socket.emit('castSkill','F3')" style="display:none;"><b>[F3] 治癒</b>15MP</button>
+          <button class="hk-btn" onclick="socket.emit('useItem','haste')"><b>[F4] 綠水</b><span id="cnt-haste">0</span></button>
+          <button class="hk-btn" onclick="socket.emit('useItem','teleport')"><b>[F5] 瞬卷</b><span id="cnt-teleport">0</span></button>
+          <button class="hk-btn" onclick="socket.emit('useItem','home')"><b>[F6] 回卷</b><span id="cnt-home">0</span></button>
+        </div>
+
+        <div class="win-toggles">
+          <button class="win-btn" onclick="toggleWin('statWindow')">狀態 [Ctrl+A]<span class="badge" id="statBadge">!</span></button>
+          <button class="win-btn" onclick="toggleWin('bagWindow')">背包 [Tab]</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右下角藍色 MP 魔力球 -->
+    <div class="orb-container" title="魔力值 MP">
+      <div class="orb-liquid mp-liquid" id="mpOrb"></div>
+      <div class="orb-glass"></div>
+      <div class="orb-text"><span>MP</span><span id="mpText">20/20</span></div>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const miniCanvas = document.getElementById('minimap');
+const miniCtx = miniCanvas.getContext('2d');
+const chatInput = document.getElementById('chatInput');
+
+// 世界地圖常數設定
+const WORLD_SIZE = 2000;
+const TOWN_CENTER = { x: 450, y: 450 };
+const TOWN_RADIUS = 220;
+
+// 外部 PNG 精靈圖規格 (3橫排 x 4直欄)
+const SPRITE_ROWS = 3;
+const SPRITE_COLS = 4;
+const sprites = {};
+const spriteFiles = {
+  tile: '/assets/tile.png',
+  knight: '/assets/knight.png',
+  mage: '/assets/mage.png',
+  elf: '/assets/elf.png',
+  monster: '/assets/monster.png'
+};
+
+// 自動偵測載入 public/assets/ 內的 PNG 圖片
+for (let key in spriteFiles) {
+  const img = new Image();
+  img.src = spriteFiles[key];
+  img.onload = () => { sprites[key] = img; };
+  img.onerror = () => { sprites[key] = null; };
+}
+
+// 攝影機與 45 度角等距地磚尺寸
+const camera = { x: 450, y: 450 };
+const TILE_W = 80;
+const TILE_H = 40;
+
+// 世界座標轉螢幕 45 度角座標
+function worldToScreen(wx, wy) {
+  const relX = (wx - camera.x) / 50;
+  const relY = (wy - camera.y) / 50;
+  return {
+    x: canvas.width / 2 + (relX - relY) * (TILE_W / 2),
+    y: canvas.height / 2 + (relX + relY) * (TILE_H / 2)
+  };
+}
+
+// 螢幕點擊座標轉世界座標
+function screenToWorld(sx, sy) {
+  const dx = (sx - canvas.width / 2) / (TILE_W / 2);
+  const dy = (sy - canvas.height / 2) / (TILE_H / 2);
+  const relX = (dx + dy) / 2;
+  const relY = (dy - dx) / 2;
+  return {
+    x: Math.max(30, Math.min(WORLD_SIZE - 30, camera.x + relX * 50)),
+    y: Math.max(30, Math.min(WORLD_SIZE - 30, camera.y + relY * 50))
+  };
+}
+
+// 遊戲全域狀態變數
+let selectedJob = 'knight';
+let myId = null;
+let players = {}, monsters = [], groundItems = [], projectiles = [], floatingTexts = [];
+let animTick = 0;
+const visualTracker = {};
+
+// 開關獨立彈出視窗
+function toggleWin(id) {
+  const el = document.getElementById(id);
+  el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+}
+
+// 創角職業選擇
+function selectJob(job, el) {
+  selectedJob = job;
+  document.querySelectorAll('.job-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+// 登入進入世界
+function enterWorld() {
+  const name = document.getElementById('playerName').value;
+  socket.emit('joinGame', { name, job: selectedJob });
+}
+
+// 接收伺服器登入確認
+socket.on('joined', (id) => {
+  myId = id;
+  document.getElementById('login-modal').style.display = 'none';
+  if (selectedJob === 'knight') document.getElementById('f2-name').innerText = '[F2] 衝擊之暈';
+  if (selectedJob === 'mage') {
+    document.getElementById('f2-name').innerText = '[F2] 火球術';
+    document.getElementById('f3-btn').style.display = 'block';
+  }
+  if (selectedJob === 'elf') document.getElementById('f2-name').innerText = '[F2] 三重矢';
+});
+
+// 新增聊天室訊息
+function addLog(msg, color = '#fff') {
+  const logDiv = document.getElementById('log');
+  const div = document.createElement('div');
+  div.style.color = color;
+  div.innerText = msg;
+  logDiv.prepend(div);
+  if (logDiv.children.length > 30) logDiv.lastChild.remove();
+}
+
+socket.on('chat', (d) => addLog(d.msg, d.color));
+socket.on('floatText', (ft) => {
+  floatingTexts.push({ wx: ft.x, wy: ft.y, text: ft.text, color: ft.color, alpha: 1.0, offsetY: 0 });
+});
+
+// 接收伺服器即時狀態並更新介面
+socket.on('state', (state) => {
+  players = state.players;
+  monsters = state.monsters;
+  groundItems = state.groundItems;
+  projectiles = state.projectiles;
+
+  const me = players[myId];
+  if (me) {
+    document.getElementById('online-count').innerText = `線上: ${Object.keys(players).length} | 座標: (${Math.floor(me.x)}, ${Math.floor(me.y)})`;
+    document.getElementById('hpOrb').style.height = `${Math.max(0, (me.hp / me.maxHp) * 100)}%`;
+    document.getElementById('hpText').innerText = `${me.hp}/${me.maxHp}`;
+    document.getElementById('mpOrb').style.height = `${Math.max(0, (me.mp / me.maxMp) * 100)}%`;
+    document.getElementById('mpText').innerText = `${me.mp}/${me.maxMp}`;
+    document.getElementById('expBar').style.width = `${Math.min(100, (me.exp / me.maxExp) * 100)}%`;
+
+    document.getElementById('gold').innerText = me.gold;
+    document.getElementById('charInfo').innerText = `Lv.${me.lv} [${me.jobLabel}] ${me.name}`;
+    document.getElementById('weaponInfo').innerText = `+${me.weaponPlus} ${me.weaponName}`;
+    document.getElementById('atkInfo').innerText = me.baseAtk + me.weaponPlus * 3;
+    document.getElementById('hasteTag').style.display = me.hasteTimer > 0 ? 'inline' : 'none';
+
+    // 更新快捷鍵與背包數量
+    document.getElementById('cnt-potion').innerText = me.bag.potion;
+    document.getElementById('cnt-haste').innerText = me.bag.haste;
+    document.getElementById('cnt-teleport').innerText = me.bag.teleport;
+    document.getElementById('cnt-home').innerText = me.bag.home;
+
+    document.getElementById('bag-potion').innerText = me.bag.potion;
+    document.getElementById('bag-haste').innerText = me.bag.haste;
+    document.getElementById('bag-scroll').innerText = me.bag.scroll;
+    document.getElementById('bag-teleport').innerText = me.bag.teleport;
+    document.getElementById('bag-home').innerText = me.bag.home;
+
+    // 更新能力值點數視窗
+    document.getElementById('statPoints').innerText = me.statPoints;
+    document.getElementById('st-str').innerText = me.str;
+    document.getElementById('st-dex').innerText = me.dex;
+    document.getElementById('st-int').innerText = me.int;
+    document.getElementById('st-con').innerText = me.con;
+    document.getElementById('statBadge').style.display = me.statPoints > 0 ? 'inline' : 'none';
+    document.querySelectorAll('.plus-btn').forEach(btn => {
+      btn.style.display = me.statPoints > 0 ? 'inline-block' : 'none';
+    });
+
+    // 判斷所在區域提示
+    const distTown = Math.hypot(me.x - TOWN_CENTER.x, me.y - TOWN_CENTER.y);
+    const zoneEl = document.getElementById('zoneInfo');
+    if (distTown <= TOWN_RADIUS) {
+      zoneEl.innerText = '新手安全村莊'; zoneEl.style.color = '#88ff88';
+    } else if (me.x > 1300 && me.y > 1300) {
+      zoneEl.innerText = '深淵魔族領地'; zoneEl.style.color = '#ff55ff';
+    } else {
+      zoneEl.innerText = '亞丁野外狩獵區'; zoneEl.style.color = '#ffd700';
+    }
+  }
+});
+
+// 滑鼠點擊地圖互動（撿寶 -> 攻擊 -> 移動）
+canvas.addEventListener('mousedown', (e) => {
+  if (!myId) return;
+  if (document.activeElement === chatInput) chatInput.blur();
+  const rect = canvas.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+
+  for (let it of groundItems) {
+    const pos = worldToScreen(it.x, it.y);
+    if (Math.hypot(pos.x - cx, pos.y - cy) <= 18) {
+      return socket.emit('action', { type: 'pickup', itemId: it.id });
+    }
+  }
+
+  for (let m of monsters) {
+    const pos = worldToScreen(m.x, m.y);
+    const hitRadius = m.isBoss ? 40 : 24;
+    if (Math.hypot(pos.x - cx, pos.y - 12 - cy) <= hitRadius) {
+      return socket.emit('action', { type: 'attack', monsterId: m.id });
+    }
+  }
+
+  const worldTarget = screenToWorld(cx, cy);
+  socket.emit('action', { type: 'move', x: worldTarget.x, y: worldTarget.y });
+});
+
+// 鍵盤操作（Enter聊天、Tab背包、Ctrl+A狀態、F1~F6快捷鍵）
+window.addEventListener('keydown', (e) => {
+  if (!myId) return;
+
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (document.activeElement === chatInput) {
+      if (chatInput.value.trim()) {
+        socket.emit('sendChat', chatInput.value);
+        chatInput.value = '';
+      }
+      chatInput.blur();
+    } else {
+      chatInput.focus();
+    }
+    return;
+  }
+
+  if (document.activeElement === chatInput) return;
+
+  if (e.key === 'Tab') { e.preventDefault(); toggleWin('bagWindow'); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'a') { e.preventDefault(); toggleWin('statWindow'); return; }
+
+  if (['F1', 'F2', 'F3', 'F4', 'F5', 'F6'].includes(e.key)) e.preventDefault();
+  if (e.key === 'F1') socket.emit('useItem', 'potion');
+  if (e.key === 'F2') socket.emit('castSkill', 'F2');
+  if (e.key === 'F3') socket.emit('castSkill', 'F3');
+  if (e.key === 'F4') socket.emit('useItem', 'haste');
+  if (e.key === 'F5') socket.emit('useItem', 'teleport');
+  if (e.key === 'F6') socket.emit('useItem', 'home');
+});
+
+// 繪製視野內的 45 度角大地圖
+function drawVisibleWorld() {
+  const step = 50;
+  const startX = Math.max(0, Math.floor((camera.x - 750) / step) * step);
+  const endX   = Math.min(WORLD_SIZE, Math.ceil((camera.x + 750) / step) * step);
+  const startY = Math.max(0, Math.floor((camera.y - 750) / step) * step);
+  const endY   = Math.min(WORLD_SIZE, Math.ceil((camera.y + 750) / step) * step);
+
+  for (let wx = startX; wx < endX; wx += step) {
+    for (let wy = startY; wy < endY; wy += step) {
+      const p1 = worldToScreen(wx, wy);
+      if (p1.x < -100 || p1.x > canvas.width + 100 || p1.y < -100 || p1.y > canvas.height + 100) continue;
+
+      const p2 = worldToScreen(wx + step, wy);
+      const p3 = worldToScreen(wx + step, wy + step);
+      const p4 = worldToScreen(wx, wy + step);
+
+      if (sprites.tile) {
+        ctx.drawImage(sprites.tile, p4.x, p1.y, p2.x - p4.x, p3.y - p1.y);
+      } else {
+        const isChecker = ((wx / step) + (wy / step)) % 2 === 0;
+        const distTown = Math.hypot(wx - TOWN_CENTER.x, wy - TOWN_CENTER.y);
+
+        if (distTown <= TOWN_RADIUS) {
+          ctx.fillStyle = isChecker ? '#3c3b37' : '#45433e';
+        } else if (wx > 1300 && wy > 1300) {
+          ctx.fillStyle = isChecker ? '#331c1e' : '#3d2124';
+        } else {
+          ctx.fillStyle = isChecker ? '#223320' : '#283b26';
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 繪製安全村莊中心傳送光環
+  const townPos = worldToScreen(TOWN_CENTER.x, TOWN_CENTER.y);
+  if (townPos.x > -200 && townPos.x < canvas.width + 200) {
+    ctx.strokeStyle = 'rgba(100, 220, 255, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(townPos.x, townPos.y, 45, 22, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(150, 240, 255, 0.7)';
+    ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('安全村莊中心', townPos.x, townPos.y + 4);
+  }
+}
+
+// 繪製右上角雷達小地圖
+function drawMinimap() {
+  miniCtx.clearRect(0, 0, 140, 140);
+  const scale = 140 / WORLD_SIZE;
+
+  miniCtx.fillStyle = 'rgba(120, 120, 110, 0.4)';
+  miniCtx.beginPath();
+  miniCtx.arc(TOWN_CENTER.x * scale, TOWN_CENTER.y * scale, TOWN_RADIUS * scale, 0, Math.PI * 2);
+  miniCtx.fill();
+
+  miniCtx.fillStyle = 'rgba(150, 30, 50, 0.35)';
+  miniCtx.fillRect(1300 * scale, 1300 * scale, 700 * scale, 700 * scale);
+
+  for (let m of monsters) {
+    miniCtx.fillStyle = m.isBoss ? '#ff33ff' : '#ff3333';
+    const r = m.isBoss ? 4 : 1.8;
+    miniCtx.beginPath();
+    miniCtx.arc(m.x * scale, m.y * scale, r, 0, Math.PI * 2);
+    miniCtx.fill();
+  }
+
+  for (let id in players) {
+    const p = players[id];
+    miniCtx.fillStyle = (id === myId) ? '#00ffff' : '#ffd700';
+    miniCtx.beginPath();
+    miniCtx.arc(p.x * scale, p.y * scale, id === myId ? 3.2 : 2.5, 0, Math.PI * 2);
+    miniCtx.fill();
+  }
+}
+
+// 繪製精靈圖單一動作影格
+function drawSpriteFrame(img, row, col, ix, iy, displayW, displayH, facingLeft) {
+  const frameW = img.width / SPRITE_COLS;
+  const frameH = img.height / SPRITE_ROWS;
+  ctx.save();
+  ctx.translate(ix, iy);
+  if (facingLeft) ctx.scale(-1, 1);
+  ctx.drawImage(img, col * frameW, row * frameH, frameW, frameH, -displayW / 2, -displayH + 6, displayW, displayH);
+  ctx.restore();
+}
+
+// 繪製玩家角色與頭頂對話氣泡
+function drawCharacter(p, ix, iy, isMe) {
+  if (!visualTracker[p.id]) {
+    visualTracker[p.id] = { lastWx: p.x, lastWy: p.y, facingLeft: false };
+  }
+  const tracker = visualTracker[p.id];
+  const dwx = p.x - tracker.lastWx;
+  const dwy = p.y - tracker.lastWy;
+  const isMoving = Math.hypot(dwx, dwy) > 0.2;
+
+  const screenDx = dwx - dwy;
+  if (Math.abs(screenDx) > 0.1) {
+    tracker.facingLeft = screenDx < 0;
+  } else if (p.targetMonsterId) {
+    const m = monsters.find(mon => mon.id === p.targetMonsterId);
+    if (m) tracker.facingLeft = (m.x - m.y) < (p.x - p.y);
+  }
+  tracker.lastWx = p.x;
+  tracker.lastWy = p.y;
+
+  const isAttacking = p.attackCooldown > 8;
+  let actionRow = isAttacking ? 2 : (isMoving ? 1 : 0);
+  let animSpeed = isAttacking ? (p.hasteTimer > 0 ? 3 : 4) : (isMoving ? (p.hasteTimer > 0 ? 4 : 6) : 10);
+  const frameCol = Math.floor(animTick / animSpeed) % SPRITE_COLS;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath(); ctx.ellipse(ix, iy, 14, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+  if (p.hasteTimer > 0) {
+    ctx.strokeStyle = 'rgba(0, 255, 180, 0.75)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(ix, iy, 20, 10, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  const customImg = sprites[p.job];
+  if (customImg) {
+    drawSpriteFrame(customImg, actionRow, frameCol, ix, iy, 56, 68, tracker.facingLeft);
+  } else {
+    ctx.save();
+    ctx.translate(ix, iy);
+    if (tracker.facingLeft) ctx.scale(-1, 1);
+
+    const bob = actionRow === 1 ? Math.abs(Math.sin(animTick * 0.35)) * -4 : Math.sin(animTick * 0.15) * 1.5;
+    const legSwing = actionRow === 1 ? Math.sin(animTick * 0.35) * 5 : 0;
+
+    ctx.fillStyle = '#222';
+    ctx.fillRect(-6 + legSwing, -8, 4, 8);
+    ctx.fillRect(2 - legSwing, -8, 4, 8);
+
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-8, -28 + bob, 16, 20);
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; ctx.strokeRect(-8, -28 + bob, 16, 20);
+
+    ctx.fillStyle = '#f5cba7';
+    ctx.beginPath(); ctx.arc(0, -35 + bob, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.fillRect(3, -36 + bob, 2, 2);
+
+    ctx.save();
+    ctx.translate(6, -20 + bob);
+    let weaponAngle = -0.4;
+    if (actionRow === 2) weaponAngle = [-1.2, -0.3, 0.8, 1.3][frameCol];
+    else if (actionRow === 1) weaponAngle = -0.4 + Math.sin(animTick * 0.35) * 0.25;
+    ctx.rotate(weaponAngle);
+    ctx.strokeStyle = p.weaponPlus >= 7 ? '#66ffff' : '#eee';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(18, -12); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = isMe ? '#ffd700' : '#ffffff';
+  ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`Lv.${p.lv} ${p.name}`, ix, iy - 54);
+
+  ctx.fillStyle = '#440000'; ctx.fillRect(ix - 20, iy - 50, 40, 4);
+  ctx.fillStyle = '#00ff00'; ctx.fillRect(ix - 20, iy - 50, 40 * (p.hp / p.maxHp), 4);
+
+  if (p.chatBubble) {
+    ctx.font = '12px sans-serif';
+    const textW = ctx.measureText(p.chatBubble).width + 14;
+    const bx = ix - textW / 2;
+    const by = iy - 82;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(bx, by, textW, 20);
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx, by, textW, 20);
+    ctx.fillStyle = '#111';
+    ctx.fillText(p.chatBubble, ix, by + 14);
+  }
+}
+
+// 繪製怪物與世界王
+function drawMonster(m, ix, iy, isTarget) {
+  const frameCol = Math.floor(animTick / 8) % SPRITE_COLS;
+  const actionRow = m.stunTimer > 0 ? 0 : 1;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath(); ctx.ellipse(ix, iy, m.radius, m.radius * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  if (isTarget) {
+    ctx.strokeStyle = '#ff2222'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(ix, iy, m.radius + 6, (m.radius + 6) * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  if (sprites.monster && !m.isBoss) {
+    drawSpriteFrame(sprites.monster, actionRow, frameCol, ix, iy, 54, 54, false);
+  } else {
+    const bob = Math.cos(animTick * 0.2 + m.id) * 2.5;
+    ctx.fillStyle = m.color;
+    ctx.beginPath();
+    ctx.arc(ix, iy - m.radius + bob, m.radius, Math.PI, 0);
+    ctx.lineTo(ix + m.radius, iy - 4 + bob);
+    ctx.lineTo(ix - m.radius, iy - 4 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = m.isBoss ? '#ffd700' : '#111';
+    ctx.lineWidth = m.isBoss ? 2.5 : 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(ix - 7, iy - m.radius - 2 + bob, 4, 4);
+    ctx.fillRect(ix + 3, iy - m.radius - 2 + bob, 4, 4);
+  }
+
+  const labelY = iy - (m.isBoss ? 68 : 40);
+  ctx.fillStyle = m.isBoss ? '#ff66ff' : (m.stunTimer > 0 ? '#ffff00' : '#fff');
+  ctx.font = m.isBoss ? 'bold 13px sans-serif' : '12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(m.stunTimer > 0 ? `[暈眩] ${m.name}` : m.name, ix, labelY);
+
+  const barW = m.isBoss ? 70 : 40;
+  ctx.fillStyle = '#440000'; ctx.fillRect(ix - barW / 2, labelY + 4, barW, 5);
+  ctx.fillStyle = m.isBoss ? '#ff33ff' : '#00ff00';
+  ctx.fillRect(ix - barW / 2, labelY + 4, barW * (m.hp / m.maxHp), 5);
+}
+
+// 主渲染迴圈
+function render() {
+  animTick++;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const me = players[myId];
+  if (me) {
+    camera.x += (me.x - camera.x) * 0.18;
+    camera.y += (me.y - camera.y) * 0.18;
+  }
+
+  drawVisibleWorld();
+
+  for (let it of groundItems) {
+    const pos = worldToScreen(it.x, it.y);
+    if (pos.x < -50 || pos.x > canvas.width + 50 || pos.y < -50 || pos.y > canvas.height + 50) continue;
+
+    ctx.fillStyle = it.color;
+    ctx.beginPath();
+    ctx.moveTo(pos.x, pos.y - 7); ctx.lineTo(pos.x + 7, pos.y);
+    ctx.lineTo(pos.x, pos.y + 7); ctx.lineTo(pos.x - 7, pos.y);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+
+    ctx.fillStyle = it.color; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(it.name, pos.x, pos.y - 10);
+  }
+
+  const renderList = [];
+  for (let m of monsters) {
+    const pos = worldToScreen(m.x, m.y);
+    if (pos.x < -100 || pos.x > canvas.width + 100 || pos.y < -100 || pos.y > canvas.height + 100) continue;
+    renderList.push({ type: 'monster', data: m, ix: pos.x, iy: pos.y });
+  }
+  for (let id in players) {
+    const p = players[id];
+    const pos = worldToScreen(p.x, p.y);
+    if (pos.x < -100 || pos.x > canvas.width + 100 || pos.y < -100 || pos.y > canvas.height + 100) continue;
+    renderList.push({ type: 'player', data: p, ix: pos.x, iy: pos.y, isMe: id === myId });
+  }
+  renderList.sort((a, b) => a.iy - b.iy);
+
+  for (let obj of renderList) {
+    if (obj.type === 'monster') {
+      drawMonster(obj.data, obj.ix, obj.iy, me && me.targetMonsterId === obj.data.id);
+    } else {
+      drawCharacter(obj.data, obj.ix, obj.iy, obj.isMe);
+    }
+  }
+
+  for (let proj of projectiles) {
+    const pos = worldToScreen(proj.x, proj.y);
+    ctx.fillStyle = proj.color;
+    ctx.beginPath(); ctx.arc(pos.x, pos.y - 18, proj.radius, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    let ft = floatingTexts[i];
+    const pos = worldToScreen(ft.wx, ft.wy);
+    ctx.fillStyle = ft.color; ctx.globalAlpha = ft.alpha; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(ft.text, pos.x, pos.y - 25 + ft.offsetY);
+    ft.offsetY -= 0.8; ft.alpha -= 0.025;
+    if (ft.alpha <= 0) floatingTexts.splice(i, 1);
+  }
+  ctx.globalAlpha = 1.0;
+
+  drawMinimap();
+  requestAnimationFrame(render);
+}
+render();
+</script>
+</body>
+</html>
